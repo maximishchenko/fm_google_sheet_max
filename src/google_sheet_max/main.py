@@ -136,6 +136,9 @@ def main() -> None:
                 print(f"  Не удалось отправить в чат {chat_id}: {exc}")
                 continue
             state.mark_sent(sheet_key, chat_id, new_tasks)
+            # сохраняем сразу, чтобы при падении или параллельном запуске
+            # по расписанию рассылка не дублировалась
+            state.save()
             print(f"  Чат {chat_id}: отправлено {len(new_tasks)} новых задач.")
 
     state.save()
