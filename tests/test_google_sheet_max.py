@@ -16,6 +16,8 @@ from typing import Any
 from unittest import mock
 
 from google_sheet_max import main as main_module
+from google_sheet_max.cli import ArgsParser
+from google_sheet_max.cli.args import DEFAULT_CONFIG_PATH
 from google_sheet_max.max_bot import MaxApiError, MaxBot
 from google_sheet_max.state_store import SentTasksStore
 from google_sheet_max.tasks_report import (
@@ -437,6 +439,23 @@ class TestSentTasksStore(unittest.TestCase):
             )
 
 
+class TestArgsParser(unittest.TestCase):
+    """Тесты парсера аргументов командной строки."""
+
+    def test_defaults(self) -> None:
+        args = ArgsParser().parse_args([])
+        self.assertIsNone(args.csv)
+        self.assertEqual(args.config, DEFAULT_CONFIG_PATH)
+
+    def test_config_option(self) -> None:
+        args = ArgsParser().parse_args(["--config", "custom.json"])
+        self.assertEqual(args.config, Path("custom.json"))
+
+    def test_csv_positional(self) -> None:
+        args = ArgsParser().parse_args(["sheet.csv"])
+        self.assertEqual(args.csv, Path("sheet.csv"))
+
+
 class TestMain(unittest.TestCase):
     """Тесты оркестрации в модуле main."""
 
@@ -457,13 +476,14 @@ class TestMain(unittest.TestCase):
         out = io.StringIO()
         with ExitStack() as stack:
             stack.enter_context(
-                mock.patch.object(main_module, "CONFIG_PATH", config_path)
-            )
-            stack.enter_context(
                 mock.patch.object(main_module, "STATE_PATH", state_path)
             )
             stack.enter_context(
-                mock.patch.object(sys, "argv", argv or ["main"])
+                mock.patch.object(
+                    sys,
+                    "argv",
+                    argv or ["main", "--config", str(config_path)],
+                )
             )
             stack.enter_context(mock.patch.dict("os.environ", env, clear=True))
             bot_cls = stack.enter_context(
@@ -510,8 +530,9 @@ class TestMain(unittest.TestCase):
             out = io.StringIO()
             missing = Path(tmp) / "нет-файла.json"
             with (
-                mock.patch.object(main_module, "CONFIG_PATH", missing),
-                mock.patch.object(sys, "argv", ["main"]),
+                mock.patch.object(
+                    sys, "argv", ["main", "--config", str(missing)]
+                ),
                 redirect_stdout(out),
                 self.assertRaises(SystemExit) as ctx,
             ):

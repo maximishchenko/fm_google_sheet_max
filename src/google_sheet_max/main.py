@@ -26,6 +26,7 @@
 Запуск из корня проекта:
     python -m google_sheet_max            — обработать таблицы из config.json
     python -m google_sheet_max sheet.csv — вывести задачи из локального CSV
+    python -m google_sheet_max --config other.json — другой файл конфигурации
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, cast
 
+from google_sheet_max.cli import ArgsParser
 from google_sheet_max.max_bot import MaxApiError, MaxBot
 from google_sheet_max.state_store import SentTasksStore
 from google_sheet_max.tasks_report import TaskSheet, TasksReport
@@ -45,20 +47,19 @@ from google_sheet_max.tasks_report import TaskSheet, TasksReport
 if sys.platform == "win32":
     cast("Any", sys.stdout).reconfigure(encoding="utf-8")
 
-CONFIG_PATH = Path.cwd() / "config.json"
 STATE_PATH = Path.cwd() / "sent_tasks.json"
 
 # ошибки, при которых таблицу или отправку просто пропускаем
 RECOVERABLE_ERRORS = (OSError, ValueError, urllib.error.URLError, MaxApiError)
 
 
-def load_config() -> dict[str, Any]:
+def load_config(config_path: Path) -> dict[str, Any]:
     """Читает config.json; завершает программу, если файла нет."""
     try:
-        text = CONFIG_PATH.read_text(encoding="utf-8")
+        text = config_path.read_text(encoding="utf-8")
         config: dict[str, Any] = json.loads(text)
     except FileNotFoundError:
-        print(f"Не найден файл конфигурации: {CONFIG_PATH}")
+        print(f"Не найден файл конфигурации: {config_path}")
         sys.exit(1)
     return config
 
@@ -74,13 +75,14 @@ def create_bot(config: dict[str, Any]) -> MaxBot | None:
 def main() -> None:
     """Точка входа."""
     today = date.today()
+    args = ArgsParser().parse_args()
 
-    if len(sys.argv) > 1:
-        sheet = TaskSheet.from_csv_file(sys.argv[1])
+    if args.csv is not None:
+        sheet = TaskSheet.from_csv_file(str(args.csv))
         print(TasksReport(today, sheet.find_today_tasks(today)))
         return
 
-    config = load_config()
+    config = load_config(args.config)
     bot = create_bot(config)
     tables = config.get("tables", [])
     if not tables:

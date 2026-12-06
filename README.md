@@ -58,12 +58,15 @@ curl.exe -k -H "Authorization: <токен>" https://platform-api2.max.ru/update
 ## Запуск
 
 ```bash
-python -m google_sheet_max            # обработать все таблицы из config.json
-python -m google_sheet_max sheet.csv  # отладка: вывести задачи из локального CSV
-google-sheet-max                      # то же через установленный entry point
-
-Запускать нужно из каталога, где лежат config.json и sent_tasks.json.
+python -m google_sheet_max                      # обработать все таблицы из config.json
+python -m google_sheet_max --config other.json  # использовать другой файл конфигурации
+python -m google_sheet_max sheet.csv            # отладка: вывести задачи из локального CSV
+google-sheet-max                                # то же через установленный entry point
 ```
+
+Аргумент `--config` необязателен: по умолчанию используется `config.json`
+в текущем рабочем каталоге. Запускать нужно из каталога, где лежат
+config.json (или укажите путь через `--config`) и sent_tasks.json.
 
 ### Запуск по расписанию (Windows, каждые 5 минут)
 
@@ -102,7 +105,8 @@ make build-exe   # результат: dist/google-sheet-max.exe
 
 Exe читает `config.json` и `sent_tasks.json` из текущего рабочего
 каталога — положите его рядом с `config.json` или настройте рабочую
-папку в планировщике заданий.
+папку в планировщике заданий. Путь к конфигурации можно задать
+аргументом `--config`.
 
 ## Структура проекта
 
@@ -112,6 +116,7 @@ Exe читает `config.json` и `sent_tasks.json` из текущего раб
 | `src/google_sheet_max/max_bot.py` | класс `MaxBot` — клиент Bot API мессенджера MAX |
 | `src/google_sheet_max/tasks_report.py` | классы `Task`, `TaskSheet`, `TasksReport` — задачи и отчёт |
 | `src/google_sheet_max/state_store.py` | класс `SentTasksStore` — учёт отправленных задач |
+| `src/google_sheet_max/cli/` | класс `ArgsParser` — разбор аргументов командной строки (`--config`) |
 | `config.json` | таблицы, получатели, токен бота (не коммитить — содержит секреты) |
 | `sent_tasks.json` | история отправленных задач, создаётся автоматически |
 | `AGENTS.md` | исходная постановка задачи |
