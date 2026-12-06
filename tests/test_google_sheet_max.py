@@ -18,7 +18,7 @@ from unittest import mock
 from google_sheet_max import main as main_module
 from google_sheet_max.cli import ArgsParser
 from google_sheet_max.cli.args import DEFAULT_CONFIG_PATH
-from google_sheet_max.max_bot import MaxApiError, MaxBot
+from google_sheet_max.max_bot import MaxApiError, MaxBot, split_text
 from google_sheet_max.state_store import SentTasksStore
 from google_sheet_max.tasks_report import (
     Task,
@@ -208,6 +208,22 @@ class TestTaskSheet(unittest.TestCase):
         self.assertEqual(tasks[0].manager, "Степанова Елена")
         self.assertEqual(tasks[1].stage, "")  # короткая строка без колонок
 
+    def test_find_expired_tasks_filters(self) -> None:
+        yesterday = (TODAY - timedelta(days=1)).strftime("%d.%m.%Y")
+        rows = [
+            TASK_ROW,
+            ["З-2", "П", "Шкаф", "Степанова Елена", yesterday],
+            ["З-3", "Олег", "Стол", "Степанова Елена", "без даты"],
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sheet.csv"
+            write_csv(path, rows)
+            tasks = TaskSheet.from_csv_file(str(path)).find_expired_tasks(
+                TODAY
+            )
+        self.assertEqual(len(tasks), 1)
+        self.assertEqual(tasks[0].id, "З-2")
+
 
 class TestTasksReport(unittest.TestCase):
     """Тесты построения текстового отчёта."""
@@ -384,6 +400,26 @@ class TestMaxBot(unittest.TestCase):
         ]
         self.assertEqual(sizes, [MaxBot.MESSAGE_LIMIT, 10])
 
+    def test_send_message_splits_text_with_emoji(self) -> None:
+        bot = MaxBot("token")
+        text = "🔴" * (MaxBot.MESSAGE_LIMIT - 1)  # каждый эмодзи — 2 единицы
+        with mock.patch.object(bot, "_request", return_value={}) as request:
+            bot.send_message("123", text)
+        self.assertEqual(request.call_count, 2)
+        parts = [
+            call.kwargs["payload"]["text"]
+            for call in request.call_args_list
+        ]
+        sizes = [len(part.encode("utf-16-le")) // 2 for part in parts]
+        self.assertEqual(
+            sizes, [MaxBot.MESSAGE_LIMIT, MaxBot.MESSAGE_LIMIT - 2]
+        )
+        self.assertEqual("".join(parts), text)
+
+    def test_split_text_keeps_surrogate_pairs(self) -> None:
+        chunks = split_text("ab🔴cd", 3)
+        self.assertEqual(chunks, ["ab", "🔴c", "d"])
+
 
 class TestSentTasksStore(unittest.TestCase):
     """Тесты хранилища отправленных задач."""
@@ -446,6 +482,11 @@ class TestArgsParser(unittest.TestCase):
         args = ArgsParser().parse_args([])
         self.assertIsNone(args.csv)
         self.assertEqual(args.config, DEFAULT_CONFIG_PATH)
+        self.assertEqual(args.type, "current")
+
+    def test_type_option(self) -> None:
+        args = ArgsParser().parse_args(["--type", "expired"])
+        self.assertEqual(args.type, "expired")
 
     def test_config_option(self) -> None:
         args = ArgsParser().parse_args(["--config", "custom.json"])
@@ -579,7 +620,41 @@ class TestMain(unittest.TestCase):
         self.assertIn("новых задач нет", out2)
         bot_cls.return_value.send_message.assert_called_once()
         payload = bot_cls.return_value.send_message.call_args[0][1]
-        self.assertIn("Новые задачи", payload)
+        self.assertIn("🟢 Новые задачи", payload)
+
+    def test_send_expired_tasks(self) -> None:
+        sheet = self.make_sheet([])
+        sheet.find_expired_tasks.return_value = [make_task()]
+        with tempfile.TemporaryDirectory() as tmp:
+            config_path = Path(tmp) / "config.json"
+            argv = [
+                "main", "--config", str(config_path), "--type", "expired",
+            ]
+            out, bot_cls = self.run_main(
+                tmp,
+                {"tables": [{"url": "u", "chat_ids": ["1"]}]},
+                sheet=sheet,
+                env_token="t",
+                argv=argv,
+            )
+        self.assertIn("отправлено 1 новых задач", out)
+        payload = bot_cls.return_value.send_message.call_args[0][1]
+        self.assertIn("🔴 Просроченные задачи", payload)
+
+    def test_local_csv_expired_mode(self) -> None:
+        yesterday = (TODAY - timedelta(days=1)).strftime("%d.%m.%Y")
+        row = ["З-2", "П", "Шкаф", "Степанова Елена", yesterday]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sheet.csv"
+            write_csv(path, [row])
+            out = io.StringIO()
+            argv = ["main", str(path), "--type", "expired"]
+            with (
+                mock.patch.object(sys, "argv", argv),
+                redirect_stdout(out),
+            ):
+                main_module.main()
+        self.assertIn("[З-2]", out.getvalue())
 
     def test_send_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -11,6 +11,7 @@ import csv
 import io
 import re
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -107,6 +108,18 @@ class TaskSheet:
 
     def find_today_tasks(self, today: date) -> list[Task]:
         """Возвращает список задач с дедлайном на указанную дату."""
+        return self._find_tasks(lambda deadline: deadline == today)
+
+    def find_expired_tasks(self, today: date) -> list[Task]:
+        """Возвращает список задач с дедлайном раньше указанной даты."""
+        return self._find_tasks(
+            lambda deadline: deadline is not None and deadline < today,
+        )
+
+    def _find_tasks(
+        self,
+        match: Callable[[date | None], bool],
+    ) -> list[Task]:
         header, rows = self.load_rows()
         col = {name.strip(): i for i, name in enumerate(header)}
 
@@ -120,7 +133,7 @@ class TaskSheet:
         for row in rows:
             if not cell(row, "Ответственный"):
                 continue
-            if parse_date(cell(row, "Дедлайн")) != today:
+            if not match(parse_date(cell(row, "Дедлайн"))):
                 continue
             tasks.append(
                 Task(

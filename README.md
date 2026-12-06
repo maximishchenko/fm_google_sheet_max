@@ -60,6 +60,7 @@ curl.exe -k -H "Authorization: <токен>" https://platform-api2.max.ru/update
 ```bash
 python -m google_sheet_max                      # обработать все таблицы из config.json
 python -m google_sheet_max --config other.json  # использовать другой файл конфигурации
+python -m google_sheet_max --type expired       # просроченные задачи (дедлайн раньше сегодняшней даты)
 python -m google_sheet_max sheet.csv            # отладка: вывести задачи из локального CSV
 google-sheet-max                                # то же через установленный entry point
 ```
@@ -67,6 +68,12 @@ google-sheet-max                                # то же через уста�
 Аргумент `--config` необязателен: по умолчанию используется `config.json`
 в текущем рабочем каталоге. Запускать нужно из каталога, где лежат
 config.json (или укажите путь через `--config`) и sent_tasks.json.
+
+Аргумент `--type` задаёт тип обработки и тоже необязателен:
+
+- `current` (по умолчанию) — задачи с дедлайном на сегодня;
+- `expired` — просроченные задачи (дедлайн раньше сегодняшней даты),
+  они отправляются отдельным сообщением с заголовком «Просроченные задачи».
 
 ### Запуск по расписанию (Windows, каждые 5 минут)
 

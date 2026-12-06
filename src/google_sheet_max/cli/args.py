@@ -37,6 +37,15 @@ class ArgsParser:
                 f"(по умолчанию: {DEFAULT_CONFIG_PATH})"
             ),
         )
+        self._parser.add_argument(
+            "--type",
+            choices=("current", "expired"),
+            default="current",
+            help=(
+                "тип обработки: current — задачи на сегодня, "
+                "expired — просроченные задачи (по умолчанию: current)"
+            ),
+        )
 
     def parse_args(
         self, args: Sequence[str] | None = None

@@ -27,6 +27,7 @@
     python -m google_sheet_max            — обработать таблицы из config.json
     python -m google_sheet_max sheet.csv — вывести задачи из локального CSV
     python -m google_sheet_max --config other.json — другой файл конфигурации
+    python -m google_sheet_max --type expired — просроченные задачи
 """
 
 from __future__ import annotations
@@ -42,7 +43,7 @@ from typing import Any, cast
 from google_sheet_max.cli import ArgsParser
 from google_sheet_max.max_bot import MaxApiError, MaxBot
 from google_sheet_max.state_store import SentTasksStore
-from google_sheet_max.tasks_report import TaskSheet, TasksReport
+from google_sheet_max.tasks_report import Task, TaskSheet, TasksReport
 
 if sys.platform == "win32":
     cast("Any", sys.stdout).reconfigure(encoding="utf-8")
@@ -72,14 +73,28 @@ def create_bot(config: dict[str, Any]) -> MaxBot | None:
     return MaxBot(str(token))
 
 
+def find_tasks(
+    sheet: TaskSheet, today: date, processing_type: str
+) -> list[Task]:
+    """Возвращает задачи листа в зависимости от типа обработки."""
+    if processing_type == "expired":
+        return sheet.find_expired_tasks(today)
+    return sheet.find_today_tasks(today)
+
+
 def main() -> None:
     """Точка входа."""
     today = date.today()
     args = ArgsParser().parse_args()
+    processing_type: str = args.type
+    title = (
+        "🔴 Просроченные задачи" if processing_type == "expired"
+        else "🟢 Новые задачи"
+    )
 
     if args.csv is not None:
         sheet = TaskSheet.from_csv_file(str(args.csv))
-        print(TasksReport(today, sheet.find_today_tasks(today)))
+        print(TasksReport(today, find_tasks(sheet, today, processing_type)))
         return
 
     config = load_config(args.config)
@@ -97,7 +112,7 @@ def main() -> None:
         print(f"\nТаблица: {url}")
         try:
             sheet = TaskSheet(url)
-            tasks = sheet.find_today_tasks(today)
+            tasks = find_tasks(sheet, today, processing_type)
         except RECOVERABLE_ERRORS as exc:
             print(f"  Не удалось загрузить таблицу: {exc}")
             continue
@@ -108,15 +123,13 @@ def main() -> None:
         if sheet.csv_url is None:
             continue
 
-        sheet_key = sheet.csv_url
+        sheet_key = f"{sheet.csv_url}|{processing_type}"
         for chat_id in chat_ids:
             new_tasks = state.filter_new(sheet_key, chat_id, tasks)
             if not new_tasks:
                 print(f"  Чат {chat_id}: новых задач нет, не отправляю.")
                 continue
-            report = TasksReport(
-                today, new_tasks, title="Новые задачи"
-            ).build()
+            report = TasksReport(today, new_tasks, title=title).build()
             try:
                 bot.send_message(chat_id, report)
             except RECOVERABLE_ERRORS as exc:

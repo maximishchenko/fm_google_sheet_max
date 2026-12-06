@@ -21,6 +21,28 @@ MINCIFRA_CERT_URLS = (
 HTTP_NOT_FOUND = 404
 
 
+def split_text(text: str, limit: int) -> list[str]:
+    """Делит текст на части не длиннее limit в единицах UTF-16.
+
+    API MAX считает длину сообщения в code units UTF-16, поэтому
+    символы вне BMP (эмодзи и т.п.) идут за две единицы.
+    """
+    chunks = []
+    start = 0
+    while start < len(text):
+        end = start
+        units = 0
+        while end < len(text):
+            width = 2 if ord(text[end]) > 0xFFFF else 1
+            if units + width > limit:
+                break
+            units += width
+            end += 1
+        chunks.append(text[start:end])
+        start = end
+    return chunks
+
+
 class MaxApiError(Exception):
     """Ошибка вызова MAX Bot API с HTTP-кодом и телом ответа."""
 
@@ -120,10 +142,7 @@ class MaxBot:
         автоматически пробуется user_id. Длинные тексты делятся на части.
         """
         recipient = str(chat_id)
-        chunks = [
-            text[i : i + self.MESSAGE_LIMIT]
-            for i in range(0, len(text), self.MESSAGE_LIMIT)
-        ]
+        chunks = split_text(text, self.MESSAGE_LIMIT)
         for chunk in chunks:
             for param in ("chat_id", "user_id"):
                 try:
