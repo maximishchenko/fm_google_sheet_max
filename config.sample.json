@@ -5,5 +5,9 @@
             "url": "https://docs.google.com/spreadsheets/d/1my8x2_ZSujjeJJ7Ub-JMEWdCkvYk6KfGdnGACRzKtP4/edit?gid=729018895",
             "chat_ids": ["this is max chat_id"]
         }
-    ]
+    ],
+    "waybill": {
+        "url": "https://docs.google.com/spreadsheets/d/14UYB6mlKeDXzceELYOBnhvNjzJJp8Vof4EpSdJoWlgg/edit?gid=1006720268",
+        "chat_ids": ["first max chat_id", "second max chat_id"]
+    }
 }

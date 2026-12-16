@@ -9,10 +9,18 @@ from __future__ import annotations
 import json
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any, Protocol, TypeVar
 
-if TYPE_CHECKING:
-    from google_sheet_max.tasks_report import Task
+
+class Keyable(Protocol):
+    """Объект с уникальным ключом для дедупликации отправленных."""
+
+    @property
+    def key(self) -> str:
+        """Уникальный ключ объекта для дедупликации."""
+
+# объекты, которые можно учитывать в хранилище
+T = TypeVar("T", bound=Keyable)
 
 
 class SentTasksStore:
@@ -64,14 +72,14 @@ class SentTasksStore:
         return entry
 
     def filter_new(
-        self, sheet_key: str, chat_id: str, tasks: list[Task]
-    ) -> list[Task]:
+        self, sheet_key: str, chat_id: str, tasks: list[T]
+    ) -> list[T]:
         """Возвращает ещё не отправленные в этот чат задачи таблицы."""
         sent_keys = set(self._entry(sheet_key)["sent"].get(str(chat_id), []))
         return [task for task in tasks if task.key not in sent_keys]
 
     def mark_sent(
-        self, sheet_key: str, chat_id: str, tasks: list[Task]
+        self, sheet_key: str, chat_id: str, tasks: list[T]
     ) -> None:
         """Помечает задачи как отправленные в указанный чат."""
         sent = self._entry(sheet_key)["sent"].setdefault(str(chat_id), [])
