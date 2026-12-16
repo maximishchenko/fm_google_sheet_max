@@ -8,6 +8,7 @@ dependencies = [
 ]
 
 [project.scripts]
+google-sheet-max-pickup = "google_sheet_max.pickup:main"
 google-sheet-max = "google_sheet_max.main:main"
 
 [build-system]

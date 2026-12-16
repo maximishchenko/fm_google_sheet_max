@@ -128,7 +128,7 @@ class TestWaybillSheet(unittest.TestCase):
         sheet = WaybillSheet.from_csv_file("x.csv")
         sheet._local_csv_path = None
         with self.assertRaises(ValueError):
-            sheet._read_csv_text()
+            sheet.read_csv_text()
 
     def test_load_rows_from_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

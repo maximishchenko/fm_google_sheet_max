@@ -54,19 +54,14 @@ class WaybillEntry:
         return f"{self.order}|{self.time}"
 
 
-class WaybillSheet:
-    """Лист Google-таблицы с путевым листом."""
+class TripSheet:
+    """Источник CSV для рейсов и заборов."""
 
     def __init__(self, url: str, local_csv_path: Path | None = None) -> None:
         """Создаёт лист по ссылке или по локальному CSV-файлу."""
         self.url = url
         self.csv_url = None if local_csv_path else self._build_csv_url(url)
         self._local_csv_path = local_csv_path
-
-    @classmethod
-    def from_csv_file(cls, csv_path: str) -> WaybillSheet:
-        """Создаёт лист, читаемый из локального CSV-файла (режим отладки)."""
-        return cls(csv_path, local_csv_path=Path(csv_path))
 
     @staticmethod
     def spreadsheet_id(url: str) -> str:
@@ -91,7 +86,8 @@ class WaybillSheet:
             f"/export?format=csv&gid={cls.gid(url)}"
         )
 
-    def _read_csv_text(self) -> str:
+    def read_csv_text(self) -> str:
+        """Загружает CSV рейса."""
         if self._local_csv_path is not None:
             return self._local_csv_path.read_text(encoding="utf-8-sig")
         if self.csv_url is None:
@@ -105,9 +101,18 @@ class WaybillSheet:
             text: str = response.read().decode("utf-8-sig")
             return text
 
+
+class WaybillSheet(TripSheet):
+    """Путевой лист."""
+
+    @classmethod
+    def from_csv_file(cls, csv_path: str) -> WaybillSheet:
+        """Создаёт лист, читаемый из локального CSV-файла (режим отладки)."""
+        return cls(csv_path, local_csv_path=Path(csv_path))
+
     def load_rows(self) -> tuple[list[str], list[list[str]]]:
         """Читает лист и возвращает заголовки и строки данных."""
-        rows = list(csv.reader(io.StringIO(self._read_csv_text())))
+        rows = list(csv.reader(io.StringIO(self.read_csv_text())))
         # заголовки — строка, начинающаяся с колонки «№ заказа / ПЗ»
         for i, row in enumerate(rows):
             if row and row[0].strip() == _HEADER:
@@ -117,7 +122,7 @@ class WaybillSheet:
 
     def trip_date(self) -> date | None:
         """Возвращает дату рейса из ячейки B2 таблицы."""
-        rows = list(csv.reader(io.StringIO(self._read_csv_text())))
+        rows = list(csv.reader(io.StringIO(self.read_csv_text())))
         if len(rows) < 2 or len(rows[1]) < 2:
             return None
         return parse_date(rows[1][1])
@@ -246,10 +251,14 @@ class WaybillReport:
         return self.build()
 
 
-def parse_args(args: Sequence[str] | None = None) -> argparse.Namespace:
+def parse_args(
+    args: Sequence[str] | None = None,
+    *,
+    prog: str = "google_sheet_max.waybill",
+) -> argparse.Namespace:
     """Возвращает разобранные аргументы командной строки."""
     parser = argparse.ArgumentParser(
-        prog="google_sheet_max.waybill",
+        prog=prog,
         description="Отправляет рейс на выбранную дату в MAX.",
     )
     parser.add_argument(

@@ -9,5 +9,12 @@
     "waybill": {
         "url": "https://docs.google.com/spreadsheets/d/14UYB6mlKeDXzceELYOBnhvNjzJJp8Vof4EpSdJoWlgg/edit?gid=1006720268",
         "chat_ids": ["first max chat_id", "second max chat_id"]
+    },
+    "pickup": {
+        "url": "https://docs.google.com/spreadsheets/d/14UYB6mlKeDXzceELYOBnhvNjzJJp8Vof4EpSdJoWlgg/edit?gid=7310701",
+        "chat_ids": [
+            "first max chat_id",
+            "second max chat_id"
+        ]
     }
 }
