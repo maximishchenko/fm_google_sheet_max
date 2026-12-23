@@ -163,7 +163,7 @@ class TestWaybillSheet(unittest.TestCase):
 
     def test_find_entries(self) -> None:
         rows = [
-            WAYBILL_ROW,
+            [*WAYBILL_ROW[:8], "", *WAYBILL_ROW[9:]],
             ["", "пустая строка"],
             ["№ 2", "Петров", "8-901", "", "", "12:00", "", "0,00"],
             ["№ 3", "короткая строка"],
@@ -367,6 +367,83 @@ class TestWaybillMain(unittest.TestCase):
                 rows[:] = [invalid]
                 with self.assertRaises(ValueError):
                     sheet.find_entries(TOMORROW)
+
+    def test_schedule_skips_completed_orders(self) -> None:
+        header = [
+            "№ заказа / ПЗ",  # видимый блок
+            "Итог доставки",  # видимый блок
+            "№ заказа / ПЗ",  # блок итогов
+            "Итог доставки",  # блок итогов
+            "Дата рейса",
+            "Данные бланка",
+        ]
+
+        def journal_row(order: str, day: str = TOMORROW_STR) -> list[str]:
+            fields = json.dumps([order, "клиент"] + [""] * 5)
+            return ["", "", "", "", day, fields]
+
+        rows = [
+            # итоги: A выполнен (другой формат записи номера), B в переносе
+            ["", "", "№ A / ПЗ 1", "Выполнена", "", ""],
+            ["", "", "№ B / ПЗ 2", "Перенос", "", ""],
+            ["", "", "", "Выполнена", "", ""],  # без номера заказа
+            journal_row("№ A\nПЗ 1"),
+            journal_row("№ B\nПЗ 2"),
+            journal_row("№ C\nПЗ 3"),
+        ]
+        sheet = WaybillSheet(SHEET_URL)
+        with mock.patch.object(
+            sheet, "load_rows", return_value=(header, rows)
+        ):
+            entries = sheet.find_entries(TOMORROW)
+        self.assertEqual(
+            [x.order for x in entries], ["№ B\nПЗ 2", "№ C\nПЗ 3"]
+        )
+
+    def test_completed_order_row_without_number(self) -> None:
+        header = [
+            "Итог доставки",
+            "Итог доставки",
+            "№ заказа / ПЗ",
+            "№ заказа / ПЗ",
+            "Дата рейса",
+            "Данные бланка",
+        ]
+        rows = [["", "Выполнена"]]  # выполнен без номера — короткая строка
+        sheet = WaybillSheet(SHEET_URL)
+        with mock.patch.object(
+            sheet, "load_rows", return_value=(header, rows)
+        ):
+            self.assertEqual(sheet.find_entries(TOMORROW), [])
+
+    def test_schedule_without_results_block(self) -> None:
+        sheet = WaybillSheet(SHEET_URL)
+        header = ["Дата рейса", "Данные бланка"]
+        rows = [[TOMORROW_STR, json.dumps(["A", "", "", "", "", "9:00", 0])]]
+        with mock.patch.object(
+            sheet, "load_rows", return_value=(header, rows)
+        ):
+            entries = sheet.find_entries(TOMORROW)
+        self.assertEqual([x.order for x in entries], ["A"])
+
+    def test_find_entries_skips_completed(self) -> None:
+        rows = [
+            WAYBILL_ROW,  # итог «Выполнена» — не попадает в отчёт
+            [*WAYBILL_ROW[:8], "", *WAYBILL_ROW[9:]],
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sheet.csv"
+            write_waybill_csv(path, rows)
+            entries = WaybillSheet.from_csv_file(str(path)).find_entries()
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0].order, WAYBILL_ROW[0])
+
+    def test_order_signature(self) -> None:
+        self.assertEqual(
+            WaybillSheet._order_signature("№ MV3_26_4\nПЗ 447"),
+            WaybillSheet._order_signature("№ MV3_26_4 / ПЗ 447"),
+        )
+        self.assertEqual(WaybillSheet._order_signature(""), "|")
 
     def test_no_waybill_section(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

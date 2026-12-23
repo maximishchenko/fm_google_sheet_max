@@ -31,8 +31,12 @@ DEFAULT_CONFIG_PATH = Path.cwd() / "config.json"
 RECOVERABLE_ERRORS = (OSError, ValueError, urllib.error.URLError, MaxApiError)
 
 _HEADER = "№ заказа / ПЗ"
+_RESULT = "Итог доставки"
+_DONE = "Выполнена"
 _SPREADSHEET_RE = re.compile(r"/spreadsheets/d/([A-Za-z0-9_-]+)")
 _GID_RE = re.compile(r"[#?&]gid=(\d+)")
+_ORDER_NUM_RE = re.compile(r"№\s*([\w-]+)")
+_ORDER_PZ_RE = re.compile(r"ПЗ\s*(\d+)")
 
 
 @dataclass
@@ -128,12 +132,56 @@ class WaybillSheet(TripSheet):
         return parse_date(rows[1][1])
 
     @staticmethod
+    def _order_signature(order: str) -> str:
+        r"""Нормализует номер заказа из журнала или блока итогов.
+
+        Форматы записи отличаются: «№ A\nПЗ 1» в журнале и
+        «№ A / ПЗ 1» в итогах доставки. Сравниваем пару номер + ПЗ.
+        """
+        num = _ORDER_NUM_RE.search(order)
+        pz = _ORDER_PZ_RE.search(order)
+        return "{}|{}".format(
+            num.group(1).lower() if num else "",
+            pz.group(1) if pz else "",
+        )
+
+    @classmethod
+    def _completed_orders(
+        cls, header: list[str], rows: list[list[str]]
+    ) -> set[str]:
+        """Собирает заказы с итогом «Выполнена» из блока итогов доставки.
+
+        Блок итогов — вторые вхождения колонок «№ заказа / ПЗ» и
+        «Итог доставки»; без него считаем, что выполненных заказов нет.
+        """
+        order_cols = [
+            i for i, name in enumerate(header) if name.strip() == _HEADER
+        ]
+        result_cols = [
+            i for i, name in enumerate(header) if name.strip() == _RESULT
+        ]
+        if len(order_cols) < 2 or len(result_cols) < 2:
+            return set()
+        order_col, result_col = order_cols[1], result_cols[1]
+        completed = set()
+        for row in rows:
+            if len(row) <= result_col or row[result_col].strip() != _DONE:
+                continue
+            if len(row) <= order_col:
+                continue
+            signature = cls._order_signature(row[order_col])
+            if signature != "|":
+                completed.add(signature)
+        return completed
+
+    @staticmethod
     def _scheduled_entries(
         header: list[str], rows: list[list[str]], target: date
     ) -> list[WaybillEntry]:
         """Читает сохранённые остановки независимо от выбранной даты B2."""
         day = header.index("Дата рейса")
         data = header.index("Данные бланка")
+        completed = WaybillSheet._completed_orders(header, rows)
         entries = []
         for row in rows:
             if len(row) <= day or not row[day].strip():
@@ -152,6 +200,8 @@ class WaybillSheet(TripSheet):
                 raise ValueError("Неверный формат данных бланка")
             # В журнале сумма предшествует необязательному комментарию.
             values = [str(x).strip() if x is not None else "" for x in fields]
+            if WaybillSheet._order_signature(values[0]) in completed:
+                continue
             entries.append(
                 WaybillEntry(
                     order=values[0],
@@ -188,6 +238,8 @@ class WaybillSheet(TripSheet):
         for row in rows:
             order = cell(row, _HEADER)
             if not order:
+                continue
+            if cell(row, _RESULT) == _DONE:
                 continue
             entries.append(
                 WaybillEntry(
