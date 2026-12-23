@@ -421,6 +421,35 @@ class TestWaybillMain(unittest.TestCase):
         self.assertIn("🚚 Путевой лист", payload)
         self.assertIn("№ 1 · ПЗ 1", payload)
 
+    def test_force_resends_all_entries(self) -> None:
+        sheet = self.make_sheet([make_entry()])
+        args = ["waybill", "--config"]
+        with tempfile.TemporaryDirectory() as tmp:
+            config_path = str(Path(tmp) / "config.json")
+            out1, bot1 = self.run_main(
+                tmp,
+                self.config(),
+                sheet=sheet,
+                env_token="t",
+                argv=[*args, config_path],
+            )
+            out2, bot2 = self.run_main(
+                tmp,
+                self.config(),
+                sheet=sheet,
+                env_token="t",
+                argv=[*args, config_path, "--force"],
+            )
+            out3, _ = self.run_main(
+                tmp, self.config(), sheet=sheet, env_token="t",
+                argv=[*args, config_path],
+            )
+        bot1.return_value.send_message.assert_called_once()
+        bot2.return_value.send_message.assert_called_once()
+        self.assertIn("отправлено 1 строк", out1)
+        self.assertIn("отправлено 1 строк", out2)
+        self.assertIn("новых строк нет", out3)
+
     def test_send_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out, _ = self.run_main(

@@ -285,6 +285,14 @@ def parse_args(
     parser.add_argument(
         "--dry-run", action="store_true", help="только вывести отчёт"
     )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help=(
+            "отправить все строки рейса на дату заново, "
+            "игнорируя отправленные ранее уведомления"
+        ),
+    )
     return parser.parse_args(args)
 
 
@@ -339,7 +347,10 @@ def main() -> None:
     state = SentTasksStore(STATE_PATH, date.today())
     sheet_key = f"{sheet.csv_url}|{trip_date.isoformat()}"
     for chat_id in chat_ids:
-        new_entries = state.filter_new(sheet_key, chat_id, entries)
+        if args.force:
+            new_entries = entries
+        else:
+            new_entries = state.filter_new(sheet_key, chat_id, entries)
         if not new_entries:
             print(f"Чат {chat_id}: новых строк нет, не отправляю.")
             continue
@@ -349,10 +360,11 @@ def main() -> None:
         except RECOVERABLE_ERRORS as exc:
             print(f"Не удалось отправить в чат {chat_id}: {exc}")
             continue
-        state.mark_sent(sheet_key, chat_id, new_entries)
-        # сохраняем сразу, чтобы при падении или параллельном запуске
-        # по расписанию рассылка не дублировалась
-        state.save()
+        if not args.force:
+            state.mark_sent(sheet_key, chat_id, new_entries)
+            # сохраняем сразу, чтобы при падении или параллельном запуске
+            # по расписанию рассылка не дублировалась
+            state.save()
         print(f"Чат {chat_id}: отправлено {len(new_entries)} строк.")
 
     state.save()
