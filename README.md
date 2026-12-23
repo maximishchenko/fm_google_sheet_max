@@ -99,10 +99,11 @@ python -m google_sheet_max.waybill                    # обработать con
 python -m google_sheet_max.waybill --dry-run          # проверить без отправки
 python -m google_sheet_max.waybill --config other.json
 python -m google_sheet_max.waybill --date 10.12.2026  # дата рейса вместо завтра
+python -m google_sheet_max.waybill --date 10.12.2026 --force  # отправить все строки заново
 python -m google_sheet_max.waybill sheet.csv          # отладка: вывести локальный CSV
 ```
 
-Уже отправленные строки запоминаются в `sent_waybill.json`, повторно не отправляются; история сбрасывается каждый день. Если строк на дату рейса нет — сообщение не отправляется.
+Уже отправленные строки запоминаются в `sent_waybill.json`, повторно не отправляются; история сбрасывается каждый день. Если строк на дату рейса нет — сообщение не отправляется. Флаг `--force` отключает учёт истории: все строки рейса на указанную дату отправляются в каждый чат заново, в `sent_waybill.json` ничего не записывается.
 
 ### Запуск по расписанию (Windows, каждые 5 минут)
 
