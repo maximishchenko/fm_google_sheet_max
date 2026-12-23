@@ -255,6 +255,7 @@ def parse_args(
     args: Sequence[str] | None = None,
     *,
     prog: str = "google_sheet_max.waybill",
+    default_date: str = "завтра",
 ) -> argparse.Namespace:
     """Возвращает разобранные аргументы командной строки."""
     parser = argparse.ArgumentParser(
@@ -280,7 +281,7 @@ def parse_args(
         "--date",
         type=str,
         default=None,
-        help="дата рейса в формате ДД.ММ.ГГГГ (по умолчанию: завтра)",
+        help=f"дата рейса в формате ДД.ММ.ГГГГ (по умолчанию: {default_date})",
     )
     parser.add_argument(
         "--dry-run", action="store_true", help="только вывести отчёт"

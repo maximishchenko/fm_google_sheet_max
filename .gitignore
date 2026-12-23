@@ -13,4 +13,6 @@ sent_waybill.json
 sent_waybill.json.broken
 sent_pickup.json
 sent_pickup.json.broken
+sent_visits.json
+sent_visits.json.broken
 service-account.json
