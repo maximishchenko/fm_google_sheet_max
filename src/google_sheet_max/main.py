@@ -18,6 +18,10 @@
 Токен можно также задать переменной окружения MAX_BOT_TOKEN
 (переменная имеет приоритет над config.json).
 
+Если таблицы закрыты для публичного доступа, задайте в config.json ключ
+"service_account_file" — путь к JSON-ключу сервисного аккаунта Google
+(см. README). Тогда данные читаются через Sheets API с авторизацией.
+
 Скрипт рассчитан на запуск по расписанию: уже отправленные задачи
 запоминаются в файле sent_tasks.json, повторно не отправляются.
 Если новых задач на сегодня нет — сообщение не отправляется.
@@ -99,6 +103,7 @@ def main() -> None:
 
     config = load_config(args.config)
     bot = create_bot(config)
+    service_account = config.get("service_account_file")
     tables = config.get("tables", [])
     if not tables:
         print("В config.json не задан список таблиц (tables).")
@@ -111,7 +116,7 @@ def main() -> None:
         chat_ids = [str(chat_id) for chat_id in table.get("chat_ids", [])]
         print(f"\nТаблица: {url}")
         try:
-            sheet = TaskSheet(url)
+            sheet = TaskSheet(url, service_account=service_account)
             tasks = find_tasks(sheet, today, processing_type)
         except RECOVERABLE_ERRORS as exc:
             print(f"  Не удалось загрузить таблицу: {exc}")

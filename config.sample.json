@@ -1,5 +1,6 @@
 {
     "max_bot_token": "This is max bot token",
+    "service_account_file": "service-account.json",
     "tables": [
         {
             "url": "https://docs.google.com/spreadsheets/d/1my8x2_ZSujjeJJ7Ub-JMEWdCkvYk6KfGdnGACRzKtP4/edit?gid=729018895",

@@ -161,7 +161,10 @@ def main() -> None:
         sys.exit(1)
     chat_ids = [str(chat_id) for chat_id in settings.get("chat_ids", [])]
     try:
-        sheet = TripSheet(str(settings.get("url", "")))
+        sheet = TripSheet(
+            str(settings.get("url", "")),
+            service_account=config.get("service_account_file"),
+        )
         title, tasks = read_tasks(sheet.read_csv_text(), trip_date)
     except RECOVERABLE_ERRORS as exc:
         print(f"Не удалось загрузить таблицу: {exc}")

@@ -101,7 +101,10 @@ def main() -> None:
         else:
             config = load_config(args.config)
             settings = config.get("pickup", {})
-            sheet = TripSheet(settings.get("url", ""))
+            sheet = TripSheet(
+                settings.get("url", ""),
+                service_account=config.get("service_account_file"),
+            )
             source = sheet.read_csv_text()
         entries = read_pickups(source, target)
     except RECOVERABLE_ERRORS as exc:

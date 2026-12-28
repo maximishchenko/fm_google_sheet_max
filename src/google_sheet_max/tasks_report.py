@@ -1,8 +1,10 @@
 """Получение задач менеджеров из Google-таблицы и построение текстового отчёта.
 
-Таблица скачивается в формате CSV (прямой экспорт Google Sheets, без
-API-ключей). Задачей на сегодня считается строка, у которой дедлайн
-приходится на сегодняшнее число (состояние «Сегодня»).
+Таблица скачивается в формате CSV: либо прямым экспортом Google Sheets
+(без API-ключей, требуется доступ «по ссылке»), либо через Sheets API
+с авторизацией сервисным аккаунтом (см. ``service_account_file``).
+Задачей на сегодня считается строка, у которой дедлайн приходится на
+сегодняшнее число (состояние «Сегодня»).
 """
 
 from __future__ import annotations
@@ -15,6 +17,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
+
+from google_sheet_max.sheets_client import ServiceAccountSheets
 
 DATE_PATTERNS = ("%d.%m.%Y", "%d/%m/%y", "%d/%m/%Y", "%d.%m.%y")
 _DATE_RE = re.compile(r"\d{2}[./]\d{2}[./]\d{2,4}")
@@ -60,32 +64,54 @@ class Task:
 class TaskSheet:
     """Лист Google-таблицы с задачами одного менеджера."""
 
-    def __init__(self, url: str, local_csv_path: Path | None = None) -> None:
-        """Создаёт лист по ссылке или по локальному CSV-файлу."""
+    def __init__(
+        self,
+        url: str,
+        local_csv_path: Path | None = None,
+        service_account: str | Path | None = None,
+    ) -> None:
+        """Создаёт лист по ссылке или по локальному CSV-файлу.
+
+        Если задан ``service_account`` (JSON-ключ сервисного аккаунта
+        Google), данные читаются через Sheets API с авторизацией.
+        """
         self.url = url
-        self.csv_url = None if local_csv_path else self._build_csv_url(url)
         self._local_csv_path = local_csv_path
+        self._service_account = (
+            None if service_account is None else Path(service_account)
+        )
+        self.csv_url = None
+        self._spreadsheet_id: str | None = None
+        self._gid = 0
+        if local_csv_path is None:
+            match = re.search(r"/spreadsheets/d/([A-Za-z0-9_-]+)", url)
+            if not match:
+                msg = f"не удалось извлечь ID таблицы из ссылки: {url}"
+                raise ValueError(msg)
+            spreadsheet_id = match.group(1)
+            gid = re.search(r"[#?&]gid=(\d+)", url)
+            self._spreadsheet_id = spreadsheet_id
+            self._gid = int(gid.group(1)) if gid else 0
+            self.csv_url = (
+                "https://docs.google.com/spreadsheets/d/"
+                f"{spreadsheet_id}/export?format=csv&gid={self._gid}"
+            )
 
     @classmethod
     def from_csv_file(cls, csv_path: str) -> TaskSheet:
         """Создаёт лист, читаемый из локального CSV-файла (режим отладки)."""
         return cls(csv_path, local_csv_path=Path(csv_path))
 
-    @staticmethod
-    def _build_csv_url(url: str) -> str:
-        spreadsheet = re.search(r"/spreadsheets/d/([A-Za-z0-9_-]+)", url)
-        if not spreadsheet:
-            msg = f"не удалось извлечь ID таблицы из ссылки: {url}"
-            raise ValueError(msg)
-        gid = re.search(r"[#?&]gid=(\d+)", url)
-        return (
-            f"https://docs.google.com/spreadsheets/d/{spreadsheet.group(1)}"
-            f"/export?format=csv&gid={gid.group(1) if gid else '0'}"
-        )
-
     def _read_csv_text(self) -> str:
         if self._local_csv_path is not None:
             return self._local_csv_path.read_text(encoding="utf-8-sig")
+        if self._service_account is not None:
+            if self._spreadsheet_id is None:
+                msg = "не задан источник данных таблицы"
+                raise ValueError(msg)
+            return ServiceAccountSheets(self._service_account).read_csv(
+                self._spreadsheet_id, self._gid
+            )
         if self.csv_url is None:
             msg = "не задан источник данных таблицы"
             raise ValueError(msg)

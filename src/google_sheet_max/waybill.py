@@ -18,6 +18,7 @@ from typing import Any, cast
 
 from google_sheet_max.main import create_bot, load_config
 from google_sheet_max.max_bot import MaxApiError
+from google_sheet_max.sheets_client import ServiceAccountSheets
 from google_sheet_max.state_store import SentTasksStore
 from google_sheet_max.tasks_report import parse_date
 
@@ -61,11 +62,23 @@ class WaybillEntry:
 class TripSheet:
     """Источник CSV для рейсов и заборов."""
 
-    def __init__(self, url: str, local_csv_path: Path | None = None) -> None:
-        """Создаёт лист по ссылке или по локальному CSV-файлу."""
+    def __init__(
+        self,
+        url: str,
+        local_csv_path: Path | None = None,
+        service_account: str | Path | None = None,
+    ) -> None:
+        """Создаёт лист по ссылке или по локальному CSV-файлу.
+
+        Если задан ``service_account`` (JSON-ключ сервисного аккаунта
+        Google), данные читаются через Sheets API с авторизацией.
+        """
         self.url = url
         self.csv_url = None if local_csv_path else self._build_csv_url(url)
         self._local_csv_path = local_csv_path
+        self._service_account = (
+            None if service_account is None else Path(service_account)
+        )
 
     @staticmethod
     def spreadsheet_id(url: str) -> str:
@@ -94,6 +107,10 @@ class TripSheet:
         """Загружает CSV рейса."""
         if self._local_csv_path is not None:
             return self._local_csv_path.read_text(encoding="utf-8-sig")
+        if self._service_account is not None:
+            return ServiceAccountSheets(self._service_account).read_csv(
+                self.spreadsheet_id(self.url), self.gid(self.url)
+            )
         if self.csv_url is None:
             msg = "не задан источник данных таблицы"
             raise ValueError(msg)
@@ -381,7 +398,9 @@ def main() -> None:
     print(f"Путевой лист: {url}")
 
     try:
-        sheet = WaybillSheet(url)
+        sheet = WaybillSheet(
+            url, service_account=config.get("service_account_file")
+        )
         entries = sheet.find_entries(trip_date)
     except RECOVERABLE_ERRORS as exc:
         print(f"Не удалось загрузить таблицу: {exc}")
