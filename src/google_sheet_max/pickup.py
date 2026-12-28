@@ -123,7 +123,7 @@ def main() -> None:
     key = f"{sheet.csv_url}|{target.isoformat()}"
     failed = False
     for chat in map(str, chats):
-        new = state.filter_new(key, chat, entries)
+        new = entries if args.force else state.filter_new(key, chat, entries)
         if not new:
             print(f"Чат {chat}: новых заявок нет.")
             continue
@@ -133,8 +133,9 @@ def main() -> None:
             print(f"Ошибка отправки в чат {chat}: {exc}")
             failed = True
             continue
-        state.mark_sent(key, chat, new)
-        state.save()
+        if not args.force:
+            state.mark_sent(key, chat, new)
+            state.save()
         print(f"Чат {chat}: отправлено заявок — {len(new)}.")
     if failed:
         raise SystemExit(1)
